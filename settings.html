@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الإعدادات - MED GARAGE</title>
+<meta name="theme-color" content="#1a1d21">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-admin="1">
+<div class="wrap">
+
+  <div class="bar">
+    <h2>⚙️ الإعدادات</h2>
+    <a class="btn sm sec" href="dashboard.html">← رجوع</a>
+  </div>
+
+  <div class="card">
+    <h3>🔐 تغيير PIN</h3>
+    <label>PIN الحالي *</label>
+    <input id="o" type="password" inputmode="numeric" placeholder="••••">
+    <label>PIN الجديد (4 أرقام+) *</label>
+    <input id="n" type="password" inputmode="numeric" placeholder="••••">
+    <label>تأكيد PIN الجديد *</label>
+    <input id="c" type="password" inputmode="numeric" placeholder="••••">
+    <button class="btn" onclick="pin()">💾 تغيير PIN</button>
+  </div>
+
+  <div class="card">
+    <h3>🎨 الثيم</h3>
+    <div class="row">
+      <button class="btn sec sm" onclick="setTheme('dark')">🌙 داكن</button>
+      <button class="btn sec sm" onclick="setTheme('light')">☀️ فاتح</button>
+      <button class="btn sec sm" onclick="setTheme('oled')">🖤 OLED</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>🏪 معلومات الورشة (للفواتير)</h3>
+    <label>اسم الورشة</label>
+    <input id="sn" placeholder="MED GARAGE">
+    <label>الهاتف</label>
+    <input id="sp" placeholder="0790582551">
+    <label>العنوان</label>
+    <input id="sa" placeholder="السويدانية - الجزائر">
+    <button class="btn ok" onclick="saveShop()">💾 حفظ</button>
+  </div>
+
+  <div class="card">
+    <h3>💾 نسخة احتياطية</h3>
+    <button class="btn ok" onclick="exp()">📤 تصدير JSON</button>
+    <button class="btn sec" onclick="document.getElementById('f').click()">📥 استيراد</button>
+    <input id="f" type="file" accept=".json" style="display:none" onchange="imp(event)">
+  </div>
+
+  <div class="card" style="border-color:var(--err)">
+    <h3 style="color:var(--err);border-bottom-color:var(--err)">⚠️ مسح البيانات</h3>
+    <p style="font-size:12px;color:var(--muted)">
+      ⚠️ هذه العملية نهائية ولا يمكن التراجع. صدّر نسخة احتياطية أولاً.
+    </p>
+    <button class="btn" style="background:var(--err)" onclick="clearAll()">🚨 مسح كل البيانات</button>
+  </div>
+
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+<script>
+if (guard()) {
+  loadShop();
+  applyTheme(localStorage.getItem('medgarage_theme') || 'dark');
+}
+
+/* PIN */
+function pin() {
+  const o = document.getElementById('o').value.trim();
+  const n = document.getElementById('n').value.trim();
+  const c = document.getElementById('c').value.trim();
+
+  if (o !== localStorage.getItem('mg_pin')) return toast('❌ PIN الحالي غلط', 1);
+  if (n.length < 4) return toast('⚠️ 4 أرقام على الأقل', 1);
+  if (!/^\d+$/.test(n)) return toast('⚠️ أرقام فقط', 1);
+  if (n !== c) return toast('❌ غير مطابق', 1);
+  if (n === o) return toast('⚠️ نفس القديم', 1);
+
+  localStorage.setItem('mg_pin', n);
+  toast('✅ تم التغيير — إعادة دخول...');
+  setTimeout(() => { logout(); }, 800);
+}
+
+/* Shop info */
+function saveShop() {
+  const s = {
+    name: document.getElementById('sn').value.trim(),
+    phone: document.getElementById('sp').value.trim(),
+    address: document.getElementById('sa').value.trim()
+  };
+  if (!s.name) return toast('⚠️ اسم الورشة مطلوب', 1);
+  localStorage.setItem('mg_shop_info', JSON.stringify(s));
+  toast('✅ تم الحفظ');
+}
+function loadShop() {
+  try {
+    const s = JSON.parse(localStorage.getItem('mg_shop_info') || '{}');
+    document.getElementById('sn').value = s.name || '';
+    document.getElementById('sp').value = s.phone || '';
+    document.getElementById('sa').value = s.address || '';
+  } catch {}
+}
+
+/* Backup */
+function exp() {
+  const keys = ['stock', 'invoices', 'expenses', 'bookings', 'reviews'];
+  const d = {};
+  keys.forEach(k => d[k] = DB.get(k));
+  const b = new Blob([JSON.stringify({ v: 5, date: today(), d }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = 'med-garage-' + today() + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 500);
+  toast('✅ تم التصدير');
+}
+
+function imp(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const j = JSON.parse(r.result);
+      if (!j.d) throw 0;
+      if (!confirm('استبدال البيانات الحالية؟')) return;
+      Object.keys(j.d).forEach(k => DB.set(k, j.d[k]));
+      toast('✅ تم الاستيراد');
+      setTimeout(() => location.reload(), 800);
+    } catch {
+      toast('❌ ملف غير صالح', 1);
+    }
+  };
+  r.readAsText(f);
+  e.target.value = '';
+}
+
+/* Clear all */
+function clearAll() {
+  if (!confirm('🚨 مسح كل شيء نهائياً؟')) return;
+  if (!confirm('تأكيد أخير: لا يمكن التراجع!')) return;
+  ['stock', 'invoices', 'expenses', 'bookings', 'reviews', 'pin', 'session'].forEach(k =>
+    localStorage.removeItem('mg_' + k)
+  );
+  localStorage.removeItem('mg_shop_info');
+  toast('🗑️ تم المسح');
+  setTimeout(() => { location.href = 'index.html'; }, 1000);
+}
+</script>
+</body>
+</html>
