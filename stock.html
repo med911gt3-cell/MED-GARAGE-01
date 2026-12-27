@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المخزن - MED GARAGE</title>
+<meta name="theme-color" content="#1a1d21">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-admin="1">
+<div class="wrap">
+
+  <div class="bar">
+    <h2>📦 المخزن</h2>
+    <a class="btn sm sec" href="dashboard.html">← رجوع</a>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>➕ إضافة قطعة</h3>
+      <label>اسم القطعة *</label>
+      <input id="n" placeholder="Ex: Filtre à huile">
+      <label>الكمية *</label>
+      <input id="q" type="number" min="0" value="10">
+      <label>سعر الشراء (دج)</label>
+      <input id="bp" type="number" min="0" placeholder="0">
+      <label>سعر البيع (دج)</label>
+      <input id="sp" type="number" min="0" placeholder="0">
+      <button class="btn ok" onclick="add()">💾 حفظ</button>
+    </div>
+
+    <div class="card">
+      <h3>📋 القائمة</h3>
+      <input id="s" placeholder="🔍 بحث..." oninput="render()">
+      <div class="list" id="l" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+<script>
+if (guard()) render();
+
+function add() {
+  const n = document.getElementById('n').value.trim();
+  if (!n) return toast('⚠️ الاسم مطلوب', 1);
+  const q = Math.max(0, parseInt(document.getElementById('q').value) || 0);
+  const bp = Math.max(0, parseFloat(document.getElementById('bp').value) || 0);
+  const sp = Math.max(0, parseFloat(document.getElementById('sp').value) || 0);
+  const a = DB.get('stock');
+  a.push({ id: Date.now(), name: n, qty: q, buyPrice: bp, sellPrice: sp });
+  DB.set('stock', a);
+  document.getElementById('n').value = '';
+  render();
+  toast('✅ أضيف');
+}
+
+function del(id) {
+  if (!confirm('نقل للقائمة المحذوفة؟')) return;
+  const a = DB.get('stock');
+  const x = a.find(i => i.id == id);
+  if (!x) return;
+  x.deleted = 1;
+  x.deletedAt = Date.now();
+  DB.set('stock', a);
+  render();
+}
+
+function render() {
+  const s = (document.getElementById('s').value || '').toLowerCase();
+  const a = DB.get('stock').filter(x => !x.deleted && x.name.toLowerCase().includes(s));
+  document.getElementById('l').innerHTML = a.length
+    ? a.map(x => `
+        <div class="item">
+          <b>${esc(x.name)}</b>
+          <span class="badge ${x.qty === 0 ? 'b-err' : x.qty <= 3 ? 'b-warn' : 'b-ok'}">
+            ${x.qty === 0 ? 'نافذ' : x.qty <= 3 ? 'منخفض' : 'متوفر'}
+          </span><br>
+          الكمية: <b>${x.qty}</b> | بيع: <b>${fmt(x.sellPrice)}</b> دج
+          <button class="btn sm sec" onclick="del(${x.id})">🗑️</button>
+        </div>
+      `).join('')
+    : '<div class="item">لا توجد قطع</div>';
+}
+</script>
+</body>
+</html>
