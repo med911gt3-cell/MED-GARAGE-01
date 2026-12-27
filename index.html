@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MED GARAGE - ورشة صيانة السيارات</title>
+<meta name="theme-color" content="#1a1d21">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <div class="bar">
+    <h1>🚗 MED GARAGE</h1>
+    <div class="row">
+      <button class="btn sm sec" onclick="setTheme(localStorage.getItem('medgarage_theme')==='light'?'dark':localStorage.getItem('medgarage_theme')==='dark'?'oled':'light')" title="تبديل الثيم">🎨</button>
+    </div>
+  </div>
+
+  <!-- Logo + Secret Door -->
+  <div class="card" style="text-align:center">
+    <div id="logo" style="font-size:56px;cursor:pointer;user-select:none;-webkit-user-select:none"
+         onpointerdown="sdDown(event)" onpointerup="sdUp()" onpointerleave="sdCancel()" onpointercancel="sdCancel()">🔧</div>
+    <h2 style="margin:8px 0 4px">ورشة محمد لصيانة السيارات</h2>
+    <p style="color:var(--muted);font-size:13px;margin:0">السويدانية — افتتاح قريباً جانفي 2027</p>
+  </div>
+
+  <!-- Booking -->
+  <div class="card">
+    <h3>📅 طلب حجز موعد</h3>
+    <label>الاسم *</label>
+    <input id="n" placeholder="اسمك الكريم">
+    <label>نوع السيارة</label>
+    <input id="c" placeholder="Ex: Skoda Octavia 1.4 TSI">
+    <label>الهاتف</label>
+    <input id="p" type="tel" placeholder="05 XX XX XX XX">
+    <label>وصف المشكل</label>
+    <textarea id="d" rows="3" placeholder="اكتب هنا..."></textarea>
+    <button class="btn ok" onclick="book()">📲 إرسال عبر واتساب</button>
+  </div>
+
+  <!-- Contact -->
+  <div class="card">
+    <h3>📞 تواصل معنا</h3>
+    <a class="btn ok" href="tel:+213790582551" style="text-decoration:none;text-align:center;display:block">📞 اتصال</a>
+    <a class="btn ok" style="background:#16a34a;text-decoration:none;text-align:center;display:block" href="https://wa.me/213790582551" target="_blank">💬 واتساب</a>
+    <a class="btn sec" style="text-decoration:none;text-align:center;display:block" href="gallery-reviews.html">⭐ المعرض والآراء</a>
+  </div>
+
+  <div class="card" style="text-align:center;font-size:12px;color:var(--muted)">
+    MED GARAGE © 2027 — جميع الحقوق محفوظة
+  </div>
+
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+<script>
+/* الحجز */
+function book() {
+  const n = document.getElementById('n').value.trim();
+  if (!n) return toast('⚠️ الاسم مطلوب', 1);
+
+  const b = {
+    id: Date.now(),
+    name: n,
+    car: document.getElementById('c').value.trim(),
+    phone: document.getElementById('p').value.trim(),
+    desc: document.getElementById('d').value.trim(),
+    status: 'pending',
+    date: today()
+  };
+
+  const a = DB.get('bookings');
+  a.unshift(b);
+  DB.set('bookings', a);
+
+  const t = `السلام عليكم، أريد حجز موعد:\n\n👤 ${b.name}\n🚗 ${b.car || '-'}\n📞 ${b.phone || '-'}\n📝 ${b.desc || '-'}`;
+  window.open('https://wa.me/213790582551?text=' + encodeURIComponent(t), '_blank');
+
+  document.getElementById('n').value = '';
+  document.getElementById('c').value = '';
+  document.getElementById('p').value = '';
+  document.getElementById('d').value = '';
+
+  toast('✅ تم حفظ الحجز — فتح واتساب');
+}
+
+/* الباب السري: 2 ضغطات خفاف + الثالثة مطولة 3 ثواني */
+let _clicks = 0, _holdTimer = null, _resetTimer = null;
+
+function sdDown(e) {
+  e.preventDefault();
+  clearTimeout(_resetTimer);
+  if (_clicks === 2) {
+    _holdTimer = setTimeout(() => {
+      _clicks = 0;
+      location.href = 'dashboard.html';
+    }, 3000);
+  }
+}
+
+function sdUp() {
+  clearTimeout(_holdTimer);
+  if (_clicks < 2) _clicks++;
+  clearTimeout(_resetTimer);
+  _resetTimer = setTimeout(() => { _clicks = 0; }, 1000);
+}
+
+function sdCancel() {
+  clearTimeout(_holdTimer);
+}
+
+/* Service Worker (PWA) */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
