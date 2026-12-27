@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة التحكم - MED GARAGE</title>
+<meta name="theme-color" content="#1a1d21">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-admin="1">
+<div class="wrap">
+
+  <div class="bar">
+    <h2>📊 لوحة التحكم</h2>
+    <div class="row">
+      <button class="btn sm sec" onclick="setTheme(localStorage.getItem('medgarage_theme')==='light'?'dark':'light')" title="تبديل الثيم">🎨</button>
+      <button class="btn sm sec" onclick="logout()" title="خروج">🚪</button>
+    </div>
+  </div>
+
+  <!-- شاشة PIN -->
+  <div id="pin" class="card" style="display:none">
+    <h3 id="pinTitle">🔒 دخول الإدارة</h3>
+    <input type="password" id="p" inputmode="numeric" maxlength="6" placeholder="PIN (4 أرقام على الأقل)" autocomplete="off">
+    <button class="btn" id="pinBtn" onclick="tryLogin()">دخول</button>
+  </div>
+
+  <!-- التطبيق -->
+  <div id="app" style="display:none">
+    <div class="stats" id="st"></div>
+
+    <div class="tabs" style="margin-top:14px">
+      <a class="btn sm ok" href="stock.html">📦 السطوك</a>
+      <a class="btn sm ok" href="invoices.html">🧾 الفوترة</a>
+      <a class="btn sm ok" href="finance.html">💰 المالية</a>
+      <a class="btn sm ok" href="gallery-reviews.html">⭐ المعرض</a>
+      <a class="btn sm ok" href="settings.html">⚙️ الإعدادات</a>
+    </div>
+
+    <h3>📅 الحجوزات الجديدة</h3>
+    <div class="list" id="bk"></div>
+  </div>
+
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+<script>
+const pinEl = document.getElementById('pin');
+const appEl = document.getElementById('app');
+
+function tryLogin() {
+  const v = document.getElementById('p').value.trim();
+  if (login(v)) location.reload();
+  else toast('❌ PIN غلط', 1);
+}
+
+/* منطق الدخول */
+if (!localStorage.getItem('mg_pin')) {
+  // أول مرة: تعيين PIN
+  pinEl.style.display = 'block';
+  document.getElementById('pinTitle').textContent = '🔐 عيّن PIN أولاً';
+  document.getElementById('pinBtn').textContent = '💾 حفظ PIN';
+  document.getElementById('pinBtn').onclick = () => {
+    const v = document.getElementById('p').value.trim();
+    if (v.length < 4) return toast('⚠️ 4 أرقام على الأقل', 1);
+    if (!/^\d+$/.test(v)) return toast('⚠️ أرقام فقط', 1);
+    localStorage.setItem('mg_pin', v);
+    login(v);
+    location.reload();
+  };
+} else if (!ses()) {
+  pinEl.style.display = 'block';
+} else {
+  appEl.style.display = 'block';
+  render();
+}
+
+/* عرض الإحصائيات والحجوزات */
+function render() {
+  const m = money();
+  const st = DB.get('stock').filter(s => !s.deleted);
+  const bk = DB.get('bookings').filter(b => !b.deleted && (!b.status || b.status === 'pending'));
+
+  document.getElementById('st').innerHTML = `
+    <div class="stat"><b>${st.reduce((s, x) => s + (+x.qty || 0), 0)}</b><span>📦 قطع</span></div>
+    <div class="stat"><b>${fmt(m.inc)} دج</b><span>💵 مداخيل</span></div>
+    <div class="stat"><b>${fmt(m.exp)} دج</b><span>💸 مصاريف</span></div>
+    <div class="stat"><b style="color:${m.profit >= 0 ? '#4ade80' : '#f87171'}">${fmt(m.profit)} دج</b><span>📈 ربح</span></div>
+    <div class="stat"><b>${fmt(m.pend)} دج</b><span>⏳ مستحقات</span></div>
+    <div class="stat"><b>${bk.length}</b><span>📅 حجوزات</span></div>
+  `;
+
+  document.getElementById('bk').innerHTML = bk.length
+    ? bk.map(b => `
+        <div class="item">
+          <b>${esc(b.name)}</b> — ${esc(b.car || '')}<br>
+          📞 ${esc(b.phone || '')} | 🛠️ ${esc((b.services || []).join(' + '))}
+          ${b.desc ? '<br>📝 ' + esc(b.desc) : ''}
+          <div class="row" style="margin-top:6px">
+            <button class="btn sm ok" onclick="bkDone(${b.id})">✅ تم</button>
+            <button class="btn sm" onclick="bkConvert(${b.id})">🧾 فاتورة</button>
+            <button class="btn sm sec" onclick="bkDel(${b.id})">❌</button>
+          </div>
+        </div>
+      `).join('')
+    : '<div class="item">لا توجد حجوزات</div>';
+}
+
+function bkDone(id) {
+  const a = DB.get('bookings');
+  const i = a.findIndex(b => b.id == id);
+  if (i === -1) return;
+  a[i].status = 'done';
+  DB.set('bookings', a);
+  render();
+}
+
+function bkDel(id) {
+  const a = DB.get('bookings');
+  const i = a.findIndex(b => b.id == id);
+  if (i === -1) return;
+  a[i].deleted = 1;
+  DB.set('bookings', a);
+  render();
+}
+
+function bkConvert(id) {
+  sessionStorage.setItem('mg_convert', id);
+  location.href = 'invoices.html';
+}
+</script>
+</body>
+</html>
