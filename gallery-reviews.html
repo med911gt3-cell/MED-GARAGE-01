@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المالية - MED GARAGE</title>
+<meta name="theme-color" content="#1a1d21">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-admin="1">
+<div class="wrap">
+
+  <div class="bar">
+    <h2>💰 المالية</h2>
+    <a class="btn sm sec" href="dashboard.html">← رجوع</a>
+  </div>
+
+  <div class="stats" id="st"></div>
+
+  <div class="card" style="margin-top:12px">
+    <h3>➕ مصروف جديد</h3>
+    <label>التفاصيل *</label>
+    <input id="d" placeholder="Ex: كراء الورشة / كهرباء...">
+    <label>المبلغ (دج) *</label>
+    <input id="a" type="number" min="0" placeholder="0">
+    <button class="btn" onclick="add()">💾 تسجيل</button>
+  </div>
+
+  <h3>📋 المصاريف</h3>
+  <div class="list" id="l"></div>
+
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+<script>
+if (guard()) render();
+
+function add() {
+  const d = document.getElementById('d').value.trim();
+  const a = +document.getElementById('a').value;
+  if (!d || a <= 0) return toast('⚠️ أكمل البيانات', 1);
+
+  const x = DB.get('expenses');
+  x.unshift({ id: Date.now(), desc: d, amount: a, date: today() });
+  DB.set('expenses', x);
+
+  document.getElementById('d').value = '';
+  document.getElementById('a').value = '';
+  render();
+  toast('✅ تم التسجيل');
+}
+
+function del(id) {
+  if (!confirm('حذف هذا المصروف؟')) return;
+  const a = DB.get('expenses');
+  const x = a.find(i => i.id == id);
+  if (!x) return;
+  x.deleted = 1;
+  DB.set('expenses', a);
+  render();
+}
+
+function render() {
+  const m = money();
+  document.getElementById('st').innerHTML = `
+    <div class="stat"><b>${fmt(m.inc)} دج</b><span>💵 مداخيل</span></div>
+    <div class="stat"><b>${fmt(m.exp)} دج</b><span>💸 مصاريف</span></div>
+    <div class="stat"><b style="color:${m.profit >= 0 ? '#4ade80' : '#f87171'}">${fmt(m.profit)} دج</b><span>📈 ربح</span></div>
+    <div class="stat"><b>${fmt(m.pend)} دج</b><span>⏳ مستحقات</span></div>
+  `;
+
+  const a = DB.get('expenses').filter(x => !x.deleted);
+  document.getElementById('l').innerHTML = a.length
+    ? a.map(x => `
+        <div class="item">
+          <b>${esc(x.desc)}</b><br>
+          <span style="color:#f87171">- ${fmt(x.amount)} دج</span>
+          | ${esc(x.date || '')}
+          <button class="btn sm sec" onclick="del(${x.id})">🗑️</button>
+        </div>
+      `).join('')
+    : '<div class="item">لا توجد مصاريف</div>';
+}
+</script>
+</body>
+</html>
