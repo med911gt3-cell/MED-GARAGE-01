@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الفوترة - MED GARAGE</title>
+<meta name="theme-color" content="#1a1d21">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-admin="1">
+<div class="wrap">
+
+  <div class="bar">
+    <h2>🧾 الفوترة</h2>
+    <a class="btn sm sec" href="dashboard.html">← رجوع</a>
+  </div>
+
+  <button class="btn ok" onclick="open()">➕ فاتورة / Devis جديد</button>
+
+  <div class="list" id="l" style="margin-top:10px"></div>
+
+</div>
+
+<!-- Modal -->
+<div class="modal" id="m">
+  <div class="card">
+    <h3 id="mt">🧾 فاتورة جديدة</h3>
+
+    <label>رقم المستند</label>
+    <input id="code" readonly style="text-align:center;color:var(--warn)">
+
+    <label>الزبون *</label>
+    <input id="cl" placeholder="اسم الزبون">
+
+    <label>السيارة</label>
+    <input id="car" placeholder="Ex: Skoda Octavia">
+
+    <label>المبلغ الإجمالي (دج) *</label>
+    <input id="tot" type="number" min="0" oninput="payState()">
+
+    <label>حالة الدفع</label>
+    <select id="ps" onchange="payState()">
+      <option value="Payée">✅ مدفوعة</option>
+      <option value="Partiel">⏳ جزئية</option>
+      <option value="Non payée">❌ غير مدفوعة</option>
+    </select>
+
+    <div id="paidBox" style="display:none">
+      <label>المبلغ المدفوع (دج)</label>
+      <input id="paid" type="number" min="0">
+    </div>
+
+    <label>نوع المستند</label>
+    <select id="st">
+      <option value="done">فاتورة</option>
+      <option value="devis">Devis (عرض سعر)</option>
+    </select>
+
+    <button class="btn ok" onclick="save()">💾 حفظ</button>
+    <button class="btn sec" onclick="closeM()">إلغاء</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+<script>
+let edit = null;
+if (guard()) render();
+
+function payState() {
+  document.getElementById('paidBox').style.display =
+    document.getElementById('ps').value === 'Partiel' ? 'block' : 'none';
+}
+
+function open(id) {
+  edit = id || null;
+  document.getElementById('mt').textContent = id ? '✏️ تعديل' : '🧾 جديدة';
+  const inv = id ? DB.get('invoices').find(i => i.id == id) : null;
+
+  document.getElementById('code').value = inv ? inv.code : nextCode(false);
+  ['cl', 'car', 'tot', 'paid'].forEach(k => document.getElementById(k).value = '');
+
+  if (inv) {
+    document.getElementById('cl').value = inv.client;
+    document.getElementById('car').value = inv.car || '';
+    document.getElementById('tot').value = inv.total;
+    document.getElementById('ps').value = inv.paymentStatus || 'Payée';
+    document.getElementById('st').value = inv.status || 'done';
+    document.getElementById('paid').value = inv.paidAmount || '';
+  }
+  payState();
+  document.getElementById('m').classList.add('on');
+}
+
+function closeM() {
+  document.getElementById('m').classList.remove('on');
+  edit = null;
+}
+
+function save() {
+  const cl = document.getElementById('cl').value.trim();
+  const tot = +document.getElementById('tot').value;
+  if (!cl || tot <= 0) return toast('⚠️ أكمل البيانات', 1);
+
+  const ps = document.getElementById('ps').value;
+  const paid = ps === 'Partiel' ? (+document.getElementById('paid').value || 0)
+             : ps === 'Payée' ? tot : 0;
+
+  if (ps === 'Partiel' && (paid <= 0 || paid >= tot))
+    return toast('⚠️ المدفوع يجب أن يكون بين 0 والإجمالي', 1);
+
+  const a = DB.get('invoices');
+  const st = document.getElementById('st').value;
+
+  const o = {
+    id: edit || Date.now(),
+    code: document.getElementById('code').value,
+    client: cl,
+    car: document.getElementById('car').value.trim(),
+    total: tot,
+    paymentStatus: ps,
+    paidAmount: paid,
+    status: st,
+    date: today()
+  };
+
+  if (edit) {
+    const i = a.findIndex(x => x.id == edit);
+    a[i] = { ...a[i], ...o };
+  } else {
+    a.unshift(o);
+  }
+
+  DB.set('invoices', a);
+  closeM();
+  render();
+  toast('✅ حفظ');
+}
+
+function del(id) {
+  if (!confirm('نقل لسلة المحذوفات؟')) return;
+  const a = DB.get('invoices');
+  const x = a.find(i => i.id == id);
+  if (!x) return;
+  x.deleted = 1;
+  DB.set('invoices', a);
+  render();
+}
+
+function print(id) {
+  const i = DB.get('invoices').find(x => x.id == id);
+  if (!i) return;
+  const w = open();
+  w.document.write(`
+    <html dir="rtl"><head><meta charset="UTF-8">
+    <style>body{font-family:Cairo,Arial;padding:20px;max-width:800px;margin:auto}
+    h2{color:#dc2626} table{width:100%;border-collapse:collapse;margin-top:15px}
+    td,th{border:1px solid #ccc;padding:8px;text-align:right}
+    .tot{font-size:22px;font-weight:900;color:#16a34a;margin-top:15px}</style>
+    </head><body>
+      <h2>🔧 MED GARAGE</h2>
+      <p>${i.status === 'devis' ? 'Devis' : 'Facture'} N° <b>${esc(i.code)}</b></p>
+      <hr>
+      <p><b>الزبون:</b> ${esc(i.client)}</p>
+      <p><b>السيارة:</b> ${esc(i.car || '-')}</p>
+      <p><b>التاريخ:</b> ${esc(i.date || '')}</p>
+      <table>
+        <tr><th>البيان</th><th>المبلغ</th></tr>
+        <tr><td>الإجمالي</td><td>${fmt(i.total)} دج</td></tr>
+        <tr><td>الحالة</td><td>${esc(i.paymentStatus)}${i.paymentStatus === 'Partiel' ? ' (مدفوع: ' + fmt(i.paidAmount) + ' دج)' : ''}</td></tr>
+      </table>
+      <div class="tot">الإجمالي: ${fmt(i.total)} دج</div>
+      <p style="margin-top:40px">✍️ التوقيع: ______________</p>
+    </body></html>
+  `);
+  w.document.close();
+  w.print();
+}
+
+function render() {
+  const a = DB.get('invoices').filter(i => !i.deleted);
+  document.getElementById('l').innerHTML = a.length
+    ? a.map(i => `
+        <div class="item">
+          <b>${esc(i.code)}</b> — ${esc(i.client)}
+          ${i.status === 'devis' ? '<span class="badge b-warn">Devis</span>' : ''}
+          <span class="badge ${i.paymentStatus === 'Payée' ? 'b-ok' : i.paymentStatus === 'Partiel' ? 'b-warn' : 'b-err'}">${esc(i.paymentStatus)}</span><br>
+          💵 ${fmt(i.total)} دج | 📅 ${esc(i.date || '')}
+          <div class="row" style="margin-top:6px">
+            <button class="btn sm sec" onclick="open(${i.id})">✏️</button>
+            <button class="btn sm ok" onclick="print(${i.id})">🖨️</button>
+            <button class="btn sm" onclick="del(${i.id})">🗑️</button>
+          </div>
+        </div>
+      `).join('')
+    : '<div class="item">لا فواتير</div>';
+}
+
+/* إذا جاء من dashboard عبر "تحويل لفاتورة" */
+if (sessionStorage.getItem('mg_convert')) {
+  const bid = sessionStorage.getItem('mg_convert');
+  sessionStorage.removeItem('mg_convert');
+  const b = DB.get('bookings').find(x => x.id == bid);
+  open();
+  if (b) {
+    document.getElementById('cl').value = b.name || '';
+    document.getElementById('car').value = b.car || '';
+  }
+}
+</script>
+</body>
+</html>
